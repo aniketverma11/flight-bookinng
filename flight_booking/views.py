@@ -3,25 +3,27 @@ from rest_framework.response import Response
 from django.shortcuts import get_object_or_404
 from .models import Booking, Seat
 from .serializers import (
-    BookingSerializer, 
-    BookingCreateSerializer, 
+    BookingSerializer,
+    BookingCreateSerializer,
     BookingUpdateSerializer,
-    SeatSerializer
+    SeatSerializer,
 )
 from rest_framework.permissions import IsAuthenticated
+
 
 class SeatViewSet(viewsets.ViewSet):
     """
     ViewSet for listing and retrieving seats.
     """
+
     permission_classes = [IsAuthenticated]
 
     def list(self, request):
         queryset = Seat.objects.all()
-        flight_id = request.query_params.get('flight_id')
+        flight_id = request.query_params.get("flight_id")
         if flight_id:
             queryset = queryset.filter(flight_id=flight_id)
-        
+
         serializer = SeatSerializer(queryset, many=True)
         return Response(serializer.data)
 
@@ -30,11 +32,13 @@ class SeatViewSet(viewsets.ViewSet):
         serializer = SeatSerializer(seat)
         return Response(serializer.data)
 
+
 class BookingViewSet(viewsets.ViewSet):
     """
     ViewSet for managing bookings.
     Explicitly defined methods without Mixins.
     """
+
     permission_classes = [IsAuthenticated]
 
     def list(self, request):
@@ -43,7 +47,9 @@ class BookingViewSet(viewsets.ViewSet):
         return Response(serializer.data)
 
     def create(self, request):
-        serializer = BookingCreateSerializer(data=request.data, context={'request': request})
+        serializer = BookingCreateSerializer(
+            data=request.data, context={"request": request}
+        )
         if serializer.is_valid():
             booking = serializer.save()
             # Return the full booking object
@@ -63,16 +69,18 @@ class BookingViewSet(viewsets.ViewSet):
         """
         queryset = Booking.objects.filter(user=request.user)
         booking = get_object_or_404(queryset, pk=pk)
-        
+
         # Determine if partial
-        partial = request.method == 'PATCH'
-        
-        serializer = BookingUpdateSerializer(booking, data=request.data, partial=partial)
+        partial = request.method == "PATCH"
+
+        serializer = BookingUpdateSerializer(
+            booking, data=request.data, partial=partial
+        )
         if serializer.is_valid():
             booking = serializer.save()
             response_serializer = BookingSerializer(booking)
             return Response(response_serializer.data)
-        
+
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     def partial_update(self, request, pk=None):
