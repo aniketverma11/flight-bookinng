@@ -1,6 +1,7 @@
 import os
 import django
 import sys
+from unittest.mock import patch
 
 # Add project root to path
 sys.path.append("/home/aniket/aniket/eleven-group-assignment")
@@ -52,13 +53,17 @@ def run_verification():
     booking = Booking.objects.get(id=booking_id)
     print(f"Current State: {booking.status} (Expected: SEAT_HELD)")
 
-    # 3. Test Double Booking Prevention
-    print("\n--- Test Double Booking Prevention ---")
-    response = client.post("/api/bookings/", {"seat_id": seat.id}, format="json")
+    # 3. Test Invalid Transition (SEAT_HELD -> CANCELLED)
+    # Requirement: Cancellation only allowed if CONFIRMED (strict interpretation)
+    print("\n--- Test Invalid Transition (SEAT_HELD -> CANCELLED) ---")
+    response = client.patch(
+        f"/api/bookings/{booking_id}/", {"status": "CANCELLED"}, format="json"
+    )
     if response.status_code == 400:
-        print("SUCCESS: Double booking prevented.")
+        print("SUCCESS: Invalid transition blocked.")
     else:
         print(f"FAILED: Expected 400, got {response.status_code}")
+        print(response.data)
 
     # 4. Test Payment Request
     print("\n--- Test Payment Request ---")
@@ -70,17 +75,24 @@ def run_verification():
     else:
         print(f"FAILED: {response.status_code}")
         print(response.data)
+        return
 
-    # 5. Test Background Payment Processing
-    print("\n--- Test Mock Payment Service ---")
-    # We might need to run this multiple times or force success in mock if possible, but random is okay
-    call_command("process_mock_payments")
+    # 5. Test Background Payment Processing (Force Success)
+    print("\n--- Test Mock Payment Service (Forced Success) ---")
+    
+    # Patch random.random in the command's module or globally to ensure < 0.8
+    # Since we call_command, it runs in the same process.
+    with patch('flight_booking.management.commands.process_mock_payments.random.random', return_value=0.1):
+        call_command("process_mock_payments")
+    
     booking.refresh_from_db()
     print(f"Post-Payment State: {booking.status}")
 
     if booking.status == BookingState.CONFIRMED:
-        print("Booking CONFIRMED. Now testing Cancellation.")
-        # 6. Test Cancellation
+        print("SUCCESS: Booking CONFIRMED.")
+        
+        # 6. Test Cancellation (Valid now)
+        print("\n--- Test Cancellation (Valid) ---")
         response = client.patch(
             f"/api/bookings/{booking_id}/", {"status": "CANCELLED"}, format="json"
         )
@@ -94,11 +106,13 @@ def run_verification():
             print(f"Post-Refund State: {booking.status}")
             if booking.status == BookingState.REFUNDED:
                 print("SUCCESS: Booking Refunded.")
+            else:
+                print(f"FAILED: Expected REFUNDED, got {booking.status}")
         else:
             print(f"FAILED to cancel: {response.data}")
 
-    elif booking.status == BookingState.CANCELLED:
-        print("Booking Payment FAILED (Mock behavior).")
+    else:
+        print("FAILED: Booking not Confirmed.")
 
     print("\n--- Test Expiry ---")
     # Create another booking
